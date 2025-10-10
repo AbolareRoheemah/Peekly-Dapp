@@ -1,8 +1,8 @@
-import { ABI } from "../app/abi";
+import { ABI } from "@/app/abi";
 import { useReadContract, useWriteContract, useWaitForTransactionReceipt, useAccount } from 'wagmi';
 import { useCallback, useEffect, useRef } from "react";
 import { simulateContract } from '@wagmi/core';
-import { config } from "../lib/wagmi";
+import { config } from "@/wagmi";
 import { usePrivy } from '@privy-io/react-auth';
 import { toast } from "sonner";
 
