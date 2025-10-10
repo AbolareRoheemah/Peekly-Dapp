@@ -7,6 +7,7 @@ import { useAccount } from "wagmi"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 import { usePrivy } from "@privy-io/react-auth"
+import Header from "@/components/header"
 
 // Supported tokens configuration
 const SUPPORTED_TOKENS = [
