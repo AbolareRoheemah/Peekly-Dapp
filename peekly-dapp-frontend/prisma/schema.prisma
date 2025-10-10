@@ -14,13 +14,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 model User {
-  id        String   @id @default(uuid())
-  fid       String?   @unique
-  pfic      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  username  String?
-  address   String?
+  id           String   @id @default(uuid())
+  fid          String?   @unique
+  pfic         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  username     String?
+  address      String?
+  profileImage String?
 
   Post Post[]
 
@@ -67,6 +68,7 @@ model View{
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   amount    Float
+  isBasePay Boolean  @default(false)
   user      User     @relation(fields: [userId], references: [id])
   post      Post     @relation(fields: [postId], references: [id])
 }
