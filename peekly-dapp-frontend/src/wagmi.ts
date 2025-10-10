@@ -16,21 +16,19 @@
 //   },
 // });
 
-import { http } from 'wagmi'
-import { createConfig } from '@privy-io/wagmi';
-import { liskSepolia } from 'viem/chains'
+// import { http } from 'wagmi'
+// import { createConfig } from '@privy-io/wagmi';
+// import { liskSepolia } from 'viem/chains'
 
-export const config = createConfig({
-  chains: [liskSepolia],
-  transports: {
-    [liskSepolia.id]: http('https://rpc.sepolia-api.lisk.com/'),
-  },
-  ssr: true, // Enable server-side rendering support
-})
+// export const config = createConfig({
+//   chains: [liskSepolia],
+//   transports: {
+//     [liskSepolia.id]: http('https://rpc.sepolia-api.lisk.com/'),
+//   },
+//   ssr: true, // Enable server-side rendering support
+// })
 
 // Polkadot integration
-
-/*
 
 import { http, createConfig } from 'wagmi';
 
@@ -49,14 +47,19 @@ const assetHub = {
       http: ['https://testnet-passet-hub-eth-rpc.polkadot.io'],
     },
   },
+  blockExplorers: {
+    default: {
+      name: 'Polkadot Asset Hub Explorer',
+      url: 'https://blockscout-passet-hub.parity-testnet.parity.io/',
+    },
+  },
+  testnet: true,
 } as const;
 
 // Create wagmi config
 export const config = createConfig({
   chains: [assetHub],
   transports: {
-    [assetHub.id]: http(),
+    [assetHub.id]: http("https://testnet-passet-hub-eth-rpc.polkadot.io"),
   },
 });
-
-*/

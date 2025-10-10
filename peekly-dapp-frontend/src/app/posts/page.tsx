@@ -18,12 +18,6 @@ const SUPPORTED_TOKENS = [
     decimals: 18,
   },
   {
-    symbol: 'LSK',
-    name: 'Lisk',
-    address: process.env.NEXT_PUBLIC_LSK_TOKEN_ADDRESS as `0x${string}`,
-    decimals: 18,
-  },
-  {
     symbol: 'USDC',
     name: 'USD Coin',
     address: process.env.NEXT_PUBLIC_USDC_TOKEN_ADDRESS as `0x${string}`,
@@ -43,9 +37,6 @@ function formatDate(dateString: string) {
 
 // Helper to get price in selected token
 function getTokenPrice(postPriceETH: number, tokenSymbol: string) {
-  if (tokenSymbol === "LSK") {
-    return +(postPriceETH * 4800).toFixed(2)
-  }
   if (tokenSymbol === "USDC") {
     return +(postPriceETH * 4340).toFixed(2)
   }
@@ -55,11 +46,10 @@ function getTokenPrice(postPriceETH: number, tokenSymbol: string) {
 // Helper to check if a file is a video
 function isVideoUrl(url: string) {
   if (!url) return false
-  // Check for common video extensions
   return /\.(mp4|webm|ogg|mov|m4v)$/i.test(url)
 }
 
-// Type for post (based on API response)
+// Types
 type User = {
   id: string
   username: string
@@ -84,7 +74,6 @@ type Post = {
   hasBought: boolean
 }
 
-// Custom hook to check payment status for a specific post
 function usePostPaymentStatus(address: string | undefined, postId: string) {
   const { 
     data: hasPaidData, 
@@ -95,16 +84,8 @@ function usePostPaymentStatus(address: string | undefined, postId: string) {
     address || "", 
     postId
   );
-
-  // Return the payment status, defaulting to false if not connected or data unavailable
   const isPaidByContract = address && hasPaidData ? Boolean(hasPaidData) : false;
-  
-  return {
-    isPaidByContract,
-    isLoading: hasPaidPending,
-    error: hasPaidError,
-    refetch: refetchHasPaid
-  };
+  return { isPaidByContract, isLoading: hasPaidPending, error: hasPaidError, refetch: refetchHasPaid }
 }
 
 export default function PostsPage() {
@@ -118,16 +99,14 @@ export default function PostsPage() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null)
   const [likingPostId, setLikingPostId] = useState<string | null>(null)
   const [selectedToken, setSelectedToken] = useState(SUPPORTED_TOKENS[0])
-
-  // Modal for viewing media
   const [mediaModalOpen, setMediaModalOpen] = useState(false)
   const [mediaModalUrl, setMediaModalUrl] = useState<string | null>(null)
   const [mediaModalIsVideo, setMediaModalIsVideo] = useState(false)
 
   const { address, isConnected } = useAccount()
-  const { payETH, isPayETHLoading, isPayETHSuccess } = usePayETH()
-  const { payToken, isPayTokenLoading, isPayTokenSuccess } = usePayToken()
-  const { approve, isApproveLoading, isApproveSuccess } = useApproveToken()
+  const { payETH, isPayETHLoading, isPayETHSuccess, error: payETHError, reset: resetPayETH } = usePayETH()
+  const { payToken, isPayTokenLoading, isPayTokenSuccess, error: payTokenError, reset: resetPayToken } = usePayToken()
+  const { approve, isApproveLoading, isApproveSuccess, error: approveError, reset: resetApprove } = useApproveToken()
   const router = useRouter()
   const payTokenContractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}`;
   const { 
@@ -139,16 +118,19 @@ export default function PostsPage() {
     payTokenContractAddress
   );
 
-  // Use Privy for authentication and wallet info
   const { ready, authenticated, user, logout } = usePrivy()
-
-  // State for allowance and approval
   const [allowance, setAllowance] = useState<bigint>(BigInt(0))
   const [needsApproval, setNeedsApproval] = useState(false)
   const [checkingAllowance, setCheckingAllowance] = useState(false)
   const [approvalCheckedToken, setApprovalCheckedToken] = useState<string | null>(null)
+  const [localModalProcessing, setLocalModalProcessing] = useState(false)
+  // Ensures all processing states, including modal & wagmi
+  const isProcessing = localModalProcessing || isPayETHLoading || isPayTokenLoading || isApproveLoading || !!payingPostId
 
-  // Fetch posts from API
+  // For guaranteed modal closing, track closing reason if needed
+  const [modalForceCloseFlag, setModalForceCloseFlag] = useState(false)
+
+  // --- Fetch posts ---
   const fetchPosts = async (pageNum: number = 1, limit: number = 20) => {
     try {
       setLoading(true)
@@ -157,171 +139,61 @@ export default function PostsPage() {
         page: pageNum.toString(),
         limit: limit.toString(),
       })
-      
-      // Include wallet address for like status if authenticated
       if (authenticated && user?.wallet?.address) {
-        // Double-check that we're using the correct user data
-        console.log('Current user data:', {
-          privyUserId: user.id,
-          privyWalletAddress: user.wallet.address,
-          wagmiAddress: address,
-          isConnected,
-          authenticated
-        });
-        
         params.append('walletAddress', user.wallet.address)
-        // Don't append userId - we want all posts in the feed, not just user's posts
-        console.log('Fetching posts with wallet address:', user.wallet.address)
-        console.log('User object:', { id: user.id, address: user.wallet.address })
-      } else {
-        console.log('Fetching posts without wallet address (not authenticated)')
-        console.log('Auth state:', { authenticated, user: user?.id, address: user?.wallet?.address })
       }
-      
       const res = await fetch('/api/posts?' + params.toString())
       if (!res.ok) throw new Error("Failed to fetch posts")
       const data = await res.json()
-      console.log('Posts API response:', data)
       if (!data.success) throw new Error(data.error || "Failed to fetch posts")
-      
-      // Log like data for debugging
-      if (data.posts && data.posts.length > 0) {
-        console.log(`Like data for page ${pageNum}, first post:`, {
-          isLiked: data.posts[0].isLiked,
-          isliked: data.posts[0].isliked, // Check if it's lowercase
-          likeCount: data.posts[0].likeCount,
-          LikeCount: data.posts[0].LikeCount, // Check if it's capitalized
-          fullPost: data.posts[0] // Show full post object
-        })
-        
-        // Check for problematic URLs that might be causing 404 errors
-        data.posts.forEach((post: any, index: number) => {
-          if (post.ipfs) {
-            // Replace test_ipfs_hash URLs
-            if (post.ipfs === 'test_ipfs_hash') {
-              console.warn(`Found test_ipfs_hash URL in post ${index}:`, post.ipfs)
-              post.ipfs = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgdmlld0JveD0iMCAwIDQwMCAzMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSI0MDAiIGhlaWdodD0iMzAwIiBmaWxsPSIjNjM2NmYxIi8+Cjx0ZXh0IHg9IjIwMCIgeT0iMTUwIiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iMjQiIGZpbGw9IndoaXRlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkeT0iLjNlbSI+VGVzdCBDb250ZW50PC90ZXh0Pgo8L3N2Zz4K'
-              console.log(`Replaced test_ipfs_hash with data URI for post ${index}`)
-            }
-            // Replace via.placeholder.com URLs that are causing DNS errors
-            else if (post.ipfs.includes('via.placeholder.com')) {
-              console.warn(`Found via.placeholder.com URL in post ${index}:`, post.ipfs)
-              post.ipfs = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgdmlld0JveD0iMCAwIDQwMCAzMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSI0MDAiIGhlaWdodD0iMzAwIiBmaWxsPSIjNjM2NmYxIi8+Cjx0ZXh0IHg9IjIwMCIgeT0iMTUwIiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iMjQiIGZpbGw9IndoaXRlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkeT0iLjNlbSI+VGVzdCBDb250ZW50PC90ZXh0Pgo8L3N2Zz4K'
-              console.log(`Replaced via.placeholder.com with data URI for post ${index}`)
-            }
-          }
-        })
-      }
-      
       setPosts(prev => {
-        // Map all posts from API with proper data structure
-        const mappedPosts = data.posts.map((p: any) => {
-          // Debug the raw data for each post
-          console.log(`Mapping post ${p.id}:`, {
-            rawIsLiked: p.isLiked,
-            rawIsliked: p.isliked,
-            rawLikeCount: p.likeCount,
-            rawLikeCountCapital: p.LikeCount
-          })
-          
-          return {
-            ...p,
-            isLiked: Boolean(p.isLiked || p.isliked), // Ensure boolean conversion
-            likeCount: Number(p.likeCount || 0) // Use only the dynamically calculated likeCount
-          }
-        })
-        
-        // Log like data for all posts to debug pagination
-        if (pageNum > 1) {
-          console.log(`Pagination like data for page ${pageNum}:`, mappedPosts.map((p: any) => ({
-            id: p.id,
-            isLiked: p.isLiked,
-            likeCount: p.likeCount
-          })))
-        }
-        
-        // Debug the final mapped data for the first post
-        if (mappedPosts.length > 0) {
-          console.log(`Final mapped data for first post:`, {
-            id: mappedPosts[0].id,
-            isLiked: mappedPosts[0].isLiked,
-            likeCount: mappedPosts[0].likeCount
-          })
-        }
-        
-        // Debug all posts to check for any with isLiked: true
-        const likedPosts = mappedPosts.filter((p: any) => p.isLiked === true)
-        if (likedPosts.length > 0) {
-          console.log(`Found ${likedPosts.length} liked posts:`, likedPosts.map((p: any) => ({
-            id: p.id,
-            isLiked: p.isLiked,
-            likeCount: p.likeCount
-          })))
-        }
-        
-        
-        // If this is page 1, replace all posts. Otherwise, append new posts
-        if (pageNum === 1) {
-          return mappedPosts
-        } else {
-          // Avoid duplicates if API returns overlapping posts
-          const existingIds = new Set(prev.map(p => p.id))
-          const newPosts = mappedPosts.filter((p: any) => !existingIds.has(p.id))
-          return [...prev, ...newPosts]
-        }
+        const mappedPosts = data.posts.map((p: any) => ({
+          ...p,
+          isLiked: Boolean(p.isLiked || p.isliked),
+          likeCount: Number(p.likeCount || 0)
+        }))
+        if (pageNum === 1) return mappedPosts
+        const existingIds = new Set(prev.map(p => p.id))
+        const newPosts = mappedPosts.filter((p: any) => !existingIds.has(p.id))
+        return [...prev, ...newPosts]
       })
       setHasMore(data.hasMore)
       setPage(pageNum)
     } catch (err: any) {
       setError(err.message || "Failed to load posts")
-      console.error("Error loading posts:", err)
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => {
-    console.log('useEffect triggered - user changed:', {
-      authenticated,
-      userId: user?.id,
-      walletAddress: user?.wallet?.address,
-      address
-    });
-    
-    // Reset posts state when user changes to prevent stale data
+  useEffect(() => {    
     if (authenticated && user?.wallet?.address) {
       setPosts([]);
       setPage(1);
       setHasMore(true);
     }
-    
     fetchPosts(1)
-  }, [address, authenticated, user?.id, user?.wallet?.address]) // Refetch when wallet connects or user changes
+  }, [address, authenticated, user?.id, user?.wallet?.address])
 
-  // Add global error handler to prevent page reloads
+  // Add global error handler to prevent reloads
   useEffect(() => {
     const handleError = (event: ErrorEvent) => {
-      console.error('Global error caught:', event.error)
       event.preventDefault()
       return false
     }
-    
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-      console.error('Unhandled promise rejection:', event.reason)
       event.preventDefault()
       return false
     }
-
     window.addEventListener('error', handleError)
     window.addEventListener('unhandledrejection', handleUnhandledRejection)
-
     return () => {
       window.removeEventListener('error', handleError)
       window.removeEventListener('unhandledrejection', handleUnhandledRejection)
     }
   }, [])
 
-  // Infinite scroll: load more when near bottom
+  // Infinite scroll
   const loaderRef = useRef<HTMLDivElement | null>(null)
   const handleScroll = useCallback(() => {
     if (!hasMore || loading) return
@@ -330,79 +202,68 @@ export default function PostsPage() {
     if (rect.top < window.innerHeight + 200) {
       fetchPosts(page + 1)
     }
-  }, [hasMore, loading, page, authenticated, user?.id]) // Add dependencies for like data
-
+  }, [hasMore, loading, page, authenticated, user?.id])
   useEffect(() => {
     window.addEventListener("scroll", handleScroll)
     return () => window.removeEventListener("scroll", handleScroll)
   }, [handleScroll])
 
-  // Helper to call buy-post API after successful contract payment
-  const callBuyPostApi = async ({
-    userId,
-    postId,
-    amount,
-    isBasePay = false,
-  }: {
-    userId: string,
-    postId: string,
-    amount: string | number,
-    isBasePay?: boolean,
-  }) => {
-    try {
-      const res = await fetch("/api/buy-post", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          userId,
-          postId,
-          amount,
-          isBasePay,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to record purchase on backend");
-      }
-      // Optionally: toast.success("Purchase recorded!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to record purchase on backend");
-    }
-  };
+  // Modal close: resets everything modal related
+  function closeModal() {
+    setLocalModalProcessing(false)
+    setPayingPostId(null)
+    setPaymentModalOpen(false)
+    setSelectedPost(null)
+    setModalForceCloseFlag(true)
+    // Reset wagmi states (for next try)
+    resetPayETH?.()
+    resetPayToken?.()
+    resetApprove?.()
+  }
 
-  // // Update post purchase status after successful payment
+  // --- Modal watcher: always close on force-close flag, also listen to errors from wagmi ---
+
   useEffect(() => {
-    // Only run if payment was successful and we have a payingPostId
-    const recordPurchase = async () => {
-      if ((isPayETHSuccess || isPayTokenSuccess) && payingPostId && address && selectedPost) {
-        // Call buy-post API with required params
-        console.log("call buy with", selectedPost.user?.id, payingPostId, selectedPost.id, selectedPost.price)
-        await callBuyPostApi({
-          userId: selectedPost.user?.id,
-          postId: payingPostId,
-          amount: selectedPost.price,
-          isBasePay: isPayETHSuccess, // true if ETH, false if token
-        });
+    if (modalForceCloseFlag) {
+      setLocalModalProcessing(false)
+      setPaymentModalOpen(false)
+      setSelectedPost(null)
+      setPayingPostId(null)
+      // reset force flag after short delay
+      setTimeout(() => setModalForceCloseFlag(false), 50)
+    }
+  }, [modalForceCloseFlag])
 
-        setPosts(prevPosts =>
-          prevPosts.map(post =>
-            post.id === payingPostId
-              ? { ...post, isPurchased: true, purchaseDate: new Date().toISOString() }
-              : post
-          )
-        );
-        setPayingPostId(null);
-        setPaymentModalOpen(false);
-        setSelectedPost(null);
+  // When user cancels/rejects approve/payment (detected by wagmi hook error), modal closes and spinner stops
+  useEffect(() => {
+    if (!paymentModalOpen) return
+    if (approveError || payETHError || payTokenError) {
+      // Only react to user rejection/cancellation, not all errors
+      let msg = (
+        approveError?.message ||
+        payETHError?.message ||
+        payTokenError?.message ||
+        (typeof approveError === "string" && approveError) ||
+        (typeof payETHError === "string" && payETHError) ||
+        (typeof payTokenError === "string" && payTokenError) ||
+        ""
+      )
+      msg = msg?.toLowerCase?.() || ""
+      if (msg.includes("user rejected") ||
+          msg.includes("user denied") ||
+          msg.includes("rejected the request")) {
+        toast.error("You cancelled the transaction.")
+        closeModal()
+      } else if (msg) {
+        toast.error(msg)
+        setLocalModalProcessing(false)
+        setPayingPostId(null)
       }
-    };
-    recordPurchase();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPayETHSuccess, isPayTokenSuccess, payingPostId, address, selectedPost]);
+    }
+    // eslint-disable-next-line
+  }, [approveError, payETHError, payTokenError])
 
-  // Check allowance for ERC20 tokens when payment modal opens or token changes
+  // --- Modal approval/allowance/states ---
   useEffect(() => {
     const checkAllowance = async () => {
       if (
@@ -421,7 +282,6 @@ export default function PostsPage() {
       try {
         const token = SUPPORTED_TOKENS.find(t => t.address === selectedToken.address)
         if (!token) throw new Error("Unsupported token")
-        // Use the converted price for allowance check
         const priceInToken = getTokenPrice(Number(selectedPost.price), token.symbol)
         const amount = BigInt(Math.floor(Number(priceInToken) * Math.pow(10, token.decimals)))
         setAllowance(BigInt(Number(getAllowance)))
@@ -435,7 +295,6 @@ export default function PostsPage() {
         setCheckingAllowance(false)
       }
     }
-
     if (
       paymentModalOpen &&
       selectedToken &&
@@ -449,29 +308,66 @@ export default function PostsPage() {
       setAllowance(BigInt(0))
       setApprovalCheckedToken(null)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line
   }, [paymentModalOpen, selectedToken, selectedPost, address, payTokenContractAddress])
 
-  // Open payment modal
-  const handlePurchaseClick = (post: Post) => {
+  // --- Record post purchase after payment success ---
+  useEffect(() => {
+    const recordPurchase = async () => {
+      if ((isPayETHSuccess || isPayTokenSuccess) && payingPostId && address && selectedPost) {
+        await callBuyPostApi({
+          userId: selectedPost.user?.id,
+          postId: payingPostId,
+          amount: selectedPost.price,
+          isBasePay: isPayETHSuccess,
+        });
+        setPosts(prevPosts =>
+          prevPosts.map(post =>
+            post.id === payingPostId
+              ? { ...post, isPurchased: true, purchaseDate: new Date().toISOString() }
+              : post
+          )
+        );
+        setPayingPostId(null);
+        setLocalModalProcessing(false)
+        setPaymentModalOpen(false);
+        setSelectedPost(null);
+      }
+    };
+    recordPurchase();
+    // eslint-disable-next-line
+  }, [isPayETHSuccess, isPayTokenSuccess, payingPostId, address, selectedPost]);
+
+  async function callBuyPostApi({ userId, postId, amount, isBasePay = false }: {userId: string, postId: string, amount: string | number, isBasePay?: boolean}) {
+    try {
+      const res = await fetch("/api/buy-post", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({userId, postId, amount, isBasePay}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to record purchase on backend");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to record purchase on backend");
+    }
+  }
+
+  // Pay modal entry
+  function handlePurchaseClick(post: Post) {
     if (!isConnected || !address) {
       toast("Please sign in and connect your wallet to purchase.")
       return
     }
-    
-    // Handle free content (price = 0) - no payment required
     if (post.price === 0) {
       setPayingPostId(post.id)
       setSelectedPost(post)
-      
-      // Simulate free purchase by calling the API directly
+      setLocalModalProcessing(true)
       callBuyPostApi({
         userId: post.user?.id,
         postId: post.id,
         amount: 0,
-        isBasePay: true, // Free content uses base payment
+        isBasePay: true,
       }).then(() => {
-        // Update local state to mark as purchased
         setPosts(prevPosts =>
           prevPosts.map(p =>
             p.id === post.id
@@ -481,56 +377,58 @@ export default function PostsPage() {
         )
         setPayingPostId(null)
         setSelectedPost(null)
+        setLocalModalProcessing(false)
         toast.success("Free content unlocked!")
       }).catch((err) => {
-        console.error("Failed to unlock free content:", err)
         toast.error("Failed to unlock free content")
         setPayingPostId(null)
         setSelectedPost(null)
+        setLocalModalProcessing(false)
       })
       return
     }
-    
     setSelectedPost(post)
     setPaymentModalOpen(true)
     setSelectedToken(SUPPORTED_TOKENS[0])
+    setLocalModalProcessing(false)
+    setModalForceCloseFlag(false)
   }
 
-  // Handle approval for ERC20 tokens
-  const handleApprove = async () => {
+  async function handleApprove() {
     if (!selectedToken || !selectedToken.address || !address || !payTokenContractAddress || !selectedPost) {
       toast.error("Missing information for approval.")
       return
     }
     try {
+      setLocalModalProcessing(true)
       const token = SUPPORTED_TOKENS.find(t => t.address === selectedToken.address)
       if (!token) throw new Error("Unsupported token")
-      // Use the converted price for approval
       const priceInToken = getTokenPrice(Number(selectedPost.price), token.symbol)
       const amount = BigInt(Math.floor(Number(priceInToken) * Math.pow(10, token.decimals)))
       await approve(selectedToken.address, amount)
       setNeedsApproval(false)
       setAllowance(amount)
-    } catch (err) {
+    } catch (err: any) {
       toast.error("Approval failed. Please try again.")
       setNeedsApproval(true)
+    } finally {
+      setLocalModalProcessing(false)
     }
   }
 
-  // Handle payment with selected method
-  const handlePayment = async (post: Post, tokenAddress: string | null, tokenSymbol: string) => {
+  async function handlePayment(post: Post, tokenAddress: string | null, tokenSymbol: string) {
     if (!isConnected || !address) {
       toast("Please connect your wallet to purchase.")
       return
     }
-
     setPayingPostId(post.id)
-
+    setLocalModalProcessing(true)
     try {
       if (!tokenAddress) {
         if (!post.creatorAddress) {
           toast.error("Missing creator address for this post.")
           setPayingPostId(null)
+          setLocalModalProcessing(false)
           return
         }
         const value = BigInt(Math.floor(Number(post.price) * 1e18))
@@ -538,88 +436,69 @@ export default function PostsPage() {
       } else {
         const token = SUPPORTED_TOKENS.find(t => t.address === tokenAddress)
         if (!token) throw new Error('Unsupported token')
-        // Use the converted price for payment
         const priceInToken = getTokenPrice(Number(post.price), token.symbol)
         const amount = BigInt(Math.floor(Number(priceInToken) * Math.pow(10, token.decimals)))
         if (needsApproval) {
           toast.error("Please approve the token before paying.")
           setPayingPostId(null)
+          setLocalModalProcessing(false)
           return
         }
         await payToken(post.user.address, post.id, amount, tokenAddress)
       }
-
       toast.success(`Payment initiated with ${tokenSymbol}!`)
-      // NOTE: buy-post API is now called in the useEffect after payment is successful
-    } catch (err) {
-      console.error("Payment failed:", err)
+    } catch (err: any) {
+      let msg = err?.message?.toLowerCase?.() || ""
+      if (
+        msg.includes("user rejected") ||
+        msg.includes("user denied transaction signature") ||
+        msg.includes("rejected the request")
+      ) {
+        toast.error("You cancelled the transaction.")
+      } else {
+        toast.error("Payment failed.")
+      }
       setPayingPostId(null)
+      setLocalModalProcessing(false)
+      closeModal()
+    } finally {
+      setLocalModalProcessing(false)
     }
   }
 
-  // --- Like/Unlike API integration ---
-  const handleLike = async (postId: string, isCurrentlyLiked: boolean, userId: string) => {
+  async function handleLike(postId: string, isCurrentlyLiked: boolean, userId: string) {
     if (!isConnected || !address) {
       toast("Please connect your wallet to like posts.")
       return
     }
-    
-    // Use the same wallet address source as fetchPosts for consistency
-    const likeUserId = user?.wallet?.address || address; // Prioritize Privy wallet address
-    console.log("handleLike called:", { 
-      postId, 
-      isCurrentlyLiked, 
-      userId, 
-      likeUserId,
-      privyAddress: user?.wallet?.address,
-      wagmiAddress: address
-    })
-    
-    // Check if we're already processing this post to prevent double-clicks
-    if (likingPostId === postId) {
-      console.log("Already processing like for this post, ignoring...")
-      return
-    }
-    
+    const likeUserId = user?.wallet?.address || address;
+    if (likingPostId === postId) return
     setLikingPostId(postId)
     try {
       const action = isCurrentlyLiked ? "unlike" : "like"
-      console.log("Sending action:", action)
-      
       const res = await fetch("/api/handle-like", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           postId,
-          userId: likeUserId, // Use wallet address as user ID
+          userId: likeUserId,
           action,
         }),
       })
       const data = await res.json()
-      console.log("API response:", JSON.stringify(data, null, 2))
-      
       if (!res.ok || !data.success) {
-        // If the action failed because of state mismatch, refresh the posts to sync state
         if (data.error && (data.error.includes("already liked") || data.error.includes("haven't liked"))) {
-          console.log("State mismatch detected, refreshing posts to sync...")
           toast("Syncing like status...")
-          
-          // Instead of clearing all posts, just refresh to get the correct state
           try {
-            await fetchPosts(1) // Refresh posts to get correct state
+            await fetchPosts(1)
             toast.success("Like status synced!")
           } catch (refreshError) {
-            console.error('Error refreshing posts:', refreshError)
             toast.error('Failed to refresh posts')
           }
           return
         }
         throw new Error(data.error || "Failed to update like")
       }
-      
-      // Update the post in state
       setPosts(prev =>
         prev.map(p =>
           p.id === postId
@@ -633,75 +512,13 @@ export default function PostsPage() {
             : p
         )
       )
-      
-      // Log the state update for debugging
-      console.log(`Updated post ${postId} state:`, {
-        action,
-        isCurrentlyLiked,
-        newIsLiked: !isCurrentlyLiked,
-        newLikeCount: isCurrentlyLiked
-          ? Math.max(0, (posts.find(p => p.id === postId)?.likeCount || 0) - 1)
-          : (posts.find(p => p.id === postId)?.likeCount || 0) + 1
-      })
     } catch (err: any) {
-      console.error('Error in handleLike:', err)
       toast.error(err.message || "Failed to update like")
     } finally {
       setLikingPostId(null)
     }
   }
 
-  // --- Create Post API integration with Privy logout on user-not-found error ---
-  const createPost = async (postData: {
-    userId: string,
-    ipfs: string,
-    description: string,
-    price: number,
-    creatorAddress?: string,
-  }) => {
-    try {
-      const res = await fetch("/api/create-post", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(postData),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        // Check for the specific error message
-        if (
-          data?.error &&
-          data.error.includes("User not found in database")
-        ) {
-          // Disconnect Privy and route to sign-in
-          if (logout) {
-            await logout();
-          }
-          router.push("/sign-in");
-          return;
-        }
-        throw new Error(data.error || "Failed to create post");
-      }
-      // Optionally: toast.success("Post created!");
-      return data;
-    } catch (err: any) {
-      // If error is not the user-not-found, show toast
-      if (
-        err?.message &&
-        err.message.includes("User not found in database. Please sign out and sign in again.")
-      ) {
-        if (logout) {
-          await logout();
-        }
-        router.push("/sign-in");
-        return;
-      }
-      toast.error(err.message || "Failed to create post");
-    }
-  };
-
-  // Helper for blurry effect
   const blurryImageClass =
     "w-full h-64 sm:h-72 md:h-80 object-contain transition-all duration-300 filter blur-sm saturate-125 brightness-105 scale-102"
 
@@ -735,35 +552,26 @@ export default function PostsPage() {
     )
   )
 
-  const isProcessing = isPayETHLoading || isPayTokenLoading || isApproveLoading || !!payingPostId
-
-  // Handler for opening media modal
-  const handleMediaClick = (url: string) => {
+  function handleMediaClick(url: string) {
     setMediaModalUrl(url)
     setMediaModalIsVideo(isVideoUrl(url))
     setMediaModalOpen(true)
   }
-
-  // Handler for closing media modal
-  const handleCloseMediaModal = () => {
+  function handleCloseMediaModal() {
     setMediaModalOpen(false)
     setMediaModalUrl(null)
     setMediaModalIsVideo(false)
   }
 
-  // Component for individual post with payment status checking
   const PostItem = ({ post }: { post: Post }) => {
-    const { isPaidByContract, isLoading: isPaymentStatusLoading } = usePostPaymentStatus(address, post.id);
-    
-    // Determine if the user has paid for this post
-    // Priority: contract data > local state > API data > free content (price = 0)
+    const { isPaidByContract, isLoading: isPaymentStatusLoading } = usePostPaymentStatus(address, post.id);    
     const isPaid = isPaidByContract || post.isPurchased || post.hasBought || post.price === 0;
     const isVideo = isVideoUrl(post.ipfs)
     const mediaUrl = post.ipfs || "/placeholder.svg"
 
     return (
       <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden hover:border-purple-400/50 transition-all duration-300 shadow-2xl hover:shadow-purple-500/20">
-        {/* Post Header */}
+        {/* Header */}
         <div className="p-4 border-b border-white/10 flex items-center gap-3">
           <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-lg overflow-hidden">
             {post.user?.profileImage ? (
@@ -772,7 +580,6 @@ export default function PostsPage() {
                 alt="Profile" 
                 className="w-full h-full object-cover"
                 onError={(e) => {
-                  // Fallback to initials if image fails to load
                   const target = e.target as HTMLImageElement;
                   target.style.display = 'none';
                   const parent = target.parentElement;
@@ -799,16 +606,12 @@ export default function PostsPage() {
           </div>
         </div>
 
-        {/* Post Content */}
         <div className="relative">
-          {/* Show loading state while checking payment status */}
           {isPaymentStatusLoading && address && (
             <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-10">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-500"></div>
             </div>
           )}
-
-          {/* Show real image or video if purchased, else blurry */}
           {isPaid ? (
             <div
               className="cursor-pointer"
@@ -827,7 +630,6 @@ export default function PostsPage() {
                   style={{ objectFit: "contain" }}
                   poster="/placeholder.svg"
                   onError={(e) => {
-                    console.log('Video load error for post:', post.id, mediaUrl);
                     e.currentTarget.style.display = 'none';
                     e.currentTarget.nextElementSibling?.classList.remove('hidden');
                   }}
@@ -841,13 +643,11 @@ export default function PostsPage() {
                   className="w-full h-64 sm:h-72 md:h-80 object-contain transition-all duration-300"
                   style={{ objectFit: "contain" }}
                   onError={(e) => {
-                    console.log('Image load error for post:', post.id, mediaUrl);
                     e.currentTarget.style.display = 'none';
                     e.currentTarget.nextElementSibling?.classList.remove('hidden');
                   }}
                 />
               )}
-              {/* Fallback for missing content */}
               <div className="hidden w-full h-64 sm:h-72 md:h-80 bg-gray-800 flex items-center justify-center text-gray-400">
                 <div className="text-center">
                   <div className="text-4xl mb-2">📁</div>
@@ -866,7 +666,6 @@ export default function PostsPage() {
                   role="button"
                   aria-label="View media"
                 >
-                  {/* Blurry video thumbnail fallback */}
                   <div className="flex flex-col items-center">
                     <div className="w-20 h-20 bg-gray-800 rounded-full flex items-center justify-center mb-2">
                       <svg width="40" height="40" fill="none" viewBox="0 0 24 24">
@@ -876,7 +675,6 @@ export default function PostsPage() {
                     </div>
                     <span className="text-purple-200 text-lg">Video</span>
                   </div>
-                  {/* Optional: overlay for effect */}
                   <div
                     className="absolute inset-0 pointer-events-none"
                     style={{
@@ -905,12 +703,10 @@ export default function PostsPage() {
                       filter: "blur(8px) saturate(1.25) brightness(1.05) contrast(1.05)",
                     }}
                     onError={(e) => {
-                      console.log('Image load error for post:', post.id, mediaUrl);
                       e.currentTarget.style.display = 'none';
                       e.currentTarget.nextElementSibling?.classList.remove('hidden');
                     }}
                   />
-                  {/* Fallback for missing content */}
                   <div className="hidden w-full h-64 sm:h-72 md:h-80 bg-gray-800 flex items-center justify-center text-gray-400">
                     <div className="text-center">
                       <div className="text-4xl mb-2">📁</div>
@@ -918,7 +714,6 @@ export default function PostsPage() {
                       <p className="text-sm">This content may have been removed</p>
                     </div>
                   </div>
-                  {/* Optional: a glassy overlay for extra effect */}
                   <div
                     className="absolute inset-0 pointer-events-none"
                     style={{
@@ -931,8 +726,6 @@ export default function PostsPage() {
               )}
             </div>
           )}
-
-          {/* Blur overlay for unpurchased content */}
           {!isPaid && (
             <div className="absolute inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center">
               <div className="text-center">
@@ -948,16 +741,12 @@ export default function PostsPage() {
               </div>
             </div>
           )}
-
-          {/* Purchased indicator */}
           {isPaid && (
             <div className="absolute top-4 right-4 bg-gradient-to-r from-green-500 to-emerald-600 text-white px-4 py-2 rounded-full text-sm font-bold shadow-lg">
               ✓ Owned
             </div>
           )}
         </div>
-
-        {/* Post Caption */}
         <div className="p-4 flex flex-row justify-between items-center gap-4">
           <p className="text-gray-200 leading-relaxed break-words mb-0 flex-1 font-medium">
             {post.buyersCount} {post.buyersCount === 1 ? "peek" : "peeks"}
@@ -976,18 +765,10 @@ export default function PostsPage() {
               onClick={async (e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                
                 try {
-                  console.log(`HeartIcon for post ${post.id}:`, {
-                    isLiked: post.isLiked,
-                    likeCount: post.likeCount,
-                    filled: !!post.isLiked
-                  })
-                  // Pass consistent wallet address (same as fetchPosts)
                   const likeUserId = user?.wallet?.address || address || '';
                   await handleLike(post.id, post.isLiked, likeUserId)
                 } catch (error) {
-                  console.error('Error in like button click:', error)
                   toast.error('Failed to update like status')
                 }
               }}
@@ -1009,21 +790,17 @@ export default function PostsPage() {
     )
   }
 
+  // ----------- RENDER -----------
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-white relative overflow-hidden">
-      {/* Background Effects */}
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-purple-500/30 rounded-full blur-3xl animate-pulse"></div>
         <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-violet-500/30 rounded-full blur-3xl animate-pulse delay-1000"></div>
         <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-500"></div>
       </div>
-
       {/* Header */}
       {/* <Header /> */}
-
-      {/* Posts Feed */}
       <main className="relative max-w-md md:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto px-2 sm:px-4 py-8">
-        {/* Page Header */}
         <div className="mb-6">
           <h1 className="text-2xl md:text-3xl font-bold text-white mb-2">
             Your Feed
@@ -1032,14 +809,12 @@ export default function PostsPage() {
             Discover and purchase exclusive content from creators
           </p>
         </div>
-
         {loading && posts.length === 0 && (
           <div className="text-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-500 mx-auto mb-4"></div>
             <p className="text-gray-300 font-medium">Loading posts...</p>
           </div>
         )}
-
         {error && (
           <div className="text-center py-12">
             <p className="text-red-400 mb-4 font-medium">{error}</p>
@@ -1051,7 +826,6 @@ export default function PostsPage() {
             </button>
           </div>
         )}
-
         {!loading && !error && (
           <div className="flex flex-col gap-6">
             {posts.map((post) => (
@@ -1059,8 +833,6 @@ export default function PostsPage() {
             ))}
           </div>
         )}
-
-        {/* Load More (button fallback for non-infinite scroll) */}
         {hasMore && !loading && (
           <div className="text-center mt-12" ref={loaderRef}>
             <button
@@ -1071,29 +843,24 @@ export default function PostsPage() {
             </button>
           </div>
         )}
-
         {loading && posts.length > 0 && (
           <div className="text-center mt-12">
             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-purple-500 mx-auto"></div>
           </div>
         )}
       </main>
-
-      {/* Payment Modal */}
+      {/* --- Payment Modal --- */}
       {selectedPost && paymentModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-50 p-4">
           <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-xl font-bold text-white">Choose Payment Method</h3>
               <button
-                onClick={() => {
-                  if (!isProcessing) {
-                    setPaymentModalOpen(false)
-                    setSelectedPost(null)
-                  }
-                }}
+                onClick={closeModal}
                 className="text-gray-400 hover:text-white transition-colors text-xl font-bold"
                 disabled={isProcessing}
+                aria-label="Cancel & close"
+                type="button"
               >
                 ✕
               </button>
@@ -1103,7 +870,6 @@ export default function PostsPage() {
               <p className="text-gray-300 text-sm mb-4 font-medium">
                 Purchase content for <span className="font-bold text-purple-300">{selectedPost.price} ETH</span>
               </p>
-              
               <div className="space-y-3">
                 {SUPPORTED_TOKENS.map((token) => {
                   const priceInToken = getTokenPrice(selectedPost.price, token.symbol)
@@ -1138,8 +904,6 @@ export default function PostsPage() {
                 })}
               </div>
             </div>
-
-            {/* Approval and Payment Buttons */}
             {selectedToken && selectedToken.address && (
               <div className="mb-4">
                 {checkingAllowance || isAllowanceLoading ? (
@@ -1152,29 +916,23 @@ export default function PostsPage() {
                     <button
                       onClick={handleApprove}
                       className="w-full bg-gradient-to-r from-yellow-500 to-yellow-700 hover:from-yellow-600 hover:to-yellow-800 px-6 py-4 rounded-xl font-bold transition-all transform hover:scale-105 shadow-lg"
-                      disabled={isProcessing || isApproveLoading}
+                      disabled={isProcessing}
                     >
-                      {isApproveLoading ? `Approving ${selectedToken.symbol}...` : `Approve ${selectedToken.symbol}`}
+                      {(isApproveLoading || localModalProcessing) ? `Approving ${selectedToken.symbol}...` : `Approve ${selectedToken.symbol}`}
                     </button>
                   </div>
                 ) : (
                   <div className="text-green-300 text-sm text-center mb-2 font-bold">
-                    {/* Allowance sufficient for payment. */}
                   </div>
                 )}
               </div>
             )}
-
             <div className="flex gap-3">
               <button
-                onClick={() => {
-                  if (!isProcessing) {
-                    setPaymentModalOpen(false)
-                    setSelectedPost(null)
-                  }
-                }}
+                onClick={closeModal}
                 className="flex-1 bg-white/10 hover:bg-white/20 border border-white/20 text-gray-300 hover:text-white px-6 py-4 rounded-xl font-bold transition-all transform hover:scale-105"
                 disabled={isProcessing}
+                type="button"
               >
                 Cancel
               </button>
@@ -1182,6 +940,7 @@ export default function PostsPage() {
                 onClick={() => handlePayment(selectedPost, selectedToken.address, selectedToken.symbol)}
                 className="flex-1 bg-gradient-to-r from-purple-600 via-violet-600 to-purple-700 hover:from-purple-700 hover:via-violet-700 hover:to-purple-800 px-6 py-4 rounded-xl font-bold transition-all transform hover:scale-105 shadow-lg"
                 disabled={isProcessing}
+                type="button"
               >
                 {isProcessing
                   ? 'Processing...'
@@ -1192,7 +951,7 @@ export default function PostsPage() {
         </div>
       )}
 
-      {/* Media Modal for viewing image or video */}
+      {/* --- Media Modal --- */}
       {mediaModalOpen && mediaModalUrl && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80"

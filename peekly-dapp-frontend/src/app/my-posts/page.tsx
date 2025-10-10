@@ -18,12 +18,6 @@ const SUPPORTED_TOKENS = [
     decimals: 18,
   },
   {
-    symbol: 'LSK',
-    name: 'Lisk',
-    address: process.env.NEXT_PUBLIC_LSK_TOKEN_ADDRESS as `0x${string}`,
-    decimals: 18,
-  },
-  {
     symbol: 'USDC',
     name: 'USD Coin',
     address: process.env.NEXT_PUBLIC_USDC_TOKEN_ADDRESS as `0x${string}`,
