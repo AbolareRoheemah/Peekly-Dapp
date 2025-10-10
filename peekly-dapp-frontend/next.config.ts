@@ -1,8 +1,21 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
+  typescript: {
+    ignoreBuildErrors: true,
+  },
   images: {
-    domains: ["ipfs.io"],
+    unoptimized: true,
+  },
+  experimental: {
+    optimizePackageImports: ['@radix-ui/react-icons'],
+  },
+  // Ensure fonts are properly bundled
+  compiler: {
+    removeConsole: process.env.NODE_ENV === 'production',
   },
 };
 

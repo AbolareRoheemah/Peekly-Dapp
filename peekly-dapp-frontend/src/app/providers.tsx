@@ -3,7 +3,7 @@
 import React from "react";
 import { PrivyProvider } from "@privy-io/react-auth";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { config } from '../lib/wagmi';
+import { config } from '../wagmi';
 import { WagmiProvider } from '@privy-io/wagmi';
 
 const queryClient = new QueryClient();

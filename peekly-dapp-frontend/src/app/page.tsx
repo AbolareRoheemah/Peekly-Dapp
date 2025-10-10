@@ -21,7 +21,7 @@ export default function Home() {
 
       <main className="relative z-10">
         {/* Header */}
-        {/* <header className="px-6 py-8">
+        <header className="px-6 py-8">
           <div className="max-w-7xl mx-auto flex items-center justify-between">
             <Image src="/peekly_improved2.png" alt="Peekly" width={150} height={50} className="h-12 w-auto" />
             <button
@@ -31,7 +31,7 @@ export default function Home() {
               Get Started
             </button>
           </div>
-        </header> */}
+        </header>
 
         {/* Hero Section */}
         <section className="px-6 py-20">
