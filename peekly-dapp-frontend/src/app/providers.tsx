@@ -3,8 +3,6 @@
 import React from "react";
 import { PrivyProvider } from "@privy-io/react-auth";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { config } from '../wagmi';
-import { WagmiProvider } from '@privy-io/wagmi';
 
 const queryClient = new QueryClient();
 
@@ -12,29 +10,61 @@ interface ProvidersProps {
   children: React.ReactNode;
 }
 
-export default function Providers({ children }: { children: React.ReactNode }) {
+export default function Providers({ children }: ProvidersProps) {
   return (
     <PrivyProvider
       appId={process.env.NEXT_PUBLIC_PRIVY_APP_ID || ""}
       clientId={process.env.NEXT_PUBLIC_CLIENT_ID}
       config={{
-        // Create embedded wallets for users who don't have a wallet
-        embeddedWallets: {
-          ethereum: {
-            createOnLogin: "off",
+        // Configure supported chains for Privy
+        supportedChains: [
+          {
+            id: 1287, // Moonbase Alpha
+            name: 'Moonbase Alpha',
+            network: 'moonbase-alpha',
+            nativeCurrency: {
+              name: 'DEV',
+              symbol: 'DEV',
+              decimals: 18,
+            },
+            rpcUrls: {
+              default: {
+                http: ['https://rpc.api.moonbase.moonbeam.network'],
+              },
+            },
+          },
+        ],
+        // Default chain
+        defaultChain: {
+          id: 1287,
+          name: 'Moonbase Alpha',
+          network: 'moonbase-alpha',
+          nativeCurrency: {
+            name: 'DEV',
+            symbol: 'DEV',
+            decimals: 18,
+          },
+          rpcUrls: {
+            default: {
+              http: ['https://rpc.api.moonbase.moonbeam.network'],
+            },
           },
         },
-        // Add appearance config to prevent styling issues
+        // Create embedded wallets for users who don't have a wallet
+        embeddedWallets: {
+          createOnLogin: "users-without-wallets",
+        },
+        // Add appearance config
         appearance: {
           theme: "dark",
           accentColor: "#8b5cf6",
         },
+        // Configure wallet connection UI
+        loginMethods: ["email", "wallet"]
       }}
     >
       <QueryClientProvider client={queryClient}>
-        <WagmiProvider config={config}>
-          {children}
-        </WagmiProvider>
+        {children}
       </QueryClientProvider>
     </PrivyProvider>
   );

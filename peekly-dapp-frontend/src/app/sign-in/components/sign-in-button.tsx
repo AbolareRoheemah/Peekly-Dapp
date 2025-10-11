@@ -155,7 +155,7 @@ export function SignInButton() {
                         // Force refresh to ensure header updates
                         window.location.reload()
                       }}
-                      className="w-full bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white py-4 rounded-2xl font-bold transition-all duration-300 transform hover:scale-105 shadow-lg"
+                      className="w-full bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white py-4 rounded-2xl font-bold transition-all duration-300 transform hover:scale-105 shadow-lg cursor-pointer"
                     >
                       Sign Out
                     </button>
@@ -165,7 +165,7 @@ export function SignInButton() {
                     <button
                       onClick={login}
                       disabled={!ready || isCreatingUser}
-                      className="w-full bg-gradient-to-r from-purple-600 via-violet-600 to-purple-700 text-white py-5 rounded-2xl font-bold text-lg hover:from-purple-700 hover:via-violet-700 hover:to-purple-800 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 shadow-2xl tracking-wide"
+                      className="w-full bg-gradient-to-r from-purple-600 via-violet-600 to-purple-700 text-white py-5 rounded-2xl font-bold text-lg hover:from-purple-700 hover:via-violet-700 hover:to-purple-800 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 shadow-2xl tracking-wide cursor-pointer"
                     >
                       {isCreatingUser ? (
                         <>
@@ -193,7 +193,7 @@ export function SignInButton() {
                     <button
                       onClick={login}
                       disabled={!ready || isCreatingUser}
-                      className="w-full bg-transparent border-2 border-purple-400 text-purple-300 py-5 rounded-2xl font-bold text-lg hover:bg-purple-500 hover:text-white hover:border-purple-500 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 tracking-wide"
+                      className="w-full bg-transparent border-2 border-purple-400 text-purple-300 py-5 rounded-2xl font-bold text-lg hover:bg-purple-500 hover:text-white hover:border-purple-500 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 tracking-wide cursor-pointer"
                     >
                       <Shield className="w-5 h-5" />
                       <span>{isCreatingUser ? "Connecting..." : "Connect Wallet"}</span>

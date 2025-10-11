@@ -3,10 +3,12 @@
 import React, { useState, useRef, useEffect } from "react"
 import Image from "next/image"
 import { useRouter, usePathname } from "next/navigation"
-import { useAccount, useBalance, useSwitchChain } from "wagmi"
 import { usePrivy, useWallets } from "@privy-io/react-auth"
-import { useSetActiveWallet } from "@privy-io/wagmi"
+// Removed wagmi: import { useSetActiveWallet } from "@privy-io/wagmi"
 import { Menu, X, User, Settings, PenTool, FileText } from "lucide-react"
+import { formatUnits } from "viem"
+import { moonbaseAlpha } from "viem/chains"
+import {useViemClients} from "../hooks/useViemClient"
 
 function shorten(address: string, chars = 4) {
   if (!address) return ""
@@ -33,11 +35,52 @@ function WalletDropdown({
   privyAuthenticated,
   logoutPrivy,
 }: any) {
-  // Get balance for the current address and chain
-  const { data: balance, isLoading: balanceLoading, error: balanceError } = useBalance({
-    address: address,
-    chainId: chain?.id,
-  })
+  const [balance, setBalance] = useState<string | null>(null)
+  const [balanceSymbol, setBalanceSymbol] = useState<string>("DEV")
+  const [balanceLoading, setBalanceLoading] = useState(false)
+  const [balanceError, setBalanceError] = useState<string | null>(null)
+  const [currentChain, setCurrentChain] = useState<any>(moonbaseAlpha)
+  const moonbaseAlphaChain = moonbaseAlpha
+
+  // Set chains only to moonbase alpha
+  const moonbaseAlphaChainList = [
+    {
+      ...moonbaseAlpha,
+    }
+  ]
+
+  const viemClient = useViemClients()
+
+  // In viem, you have to get the balance yourself
+  useEffect(() => {
+    let mounted = true
+    if (!open) return
+    setBalance(null)
+    setBalanceError(null)
+    setBalanceLoading(true)
+    if (!address) {
+      setBalanceError(null)
+      setBalanceLoading(false)
+      setBalance(null)
+      return
+    }
+    ;(async () => {
+      try {
+        // get balance with viem
+        const bal = await viemClient.publicClient.getBalance({ address: address as `0x${string}` })
+        if (!mounted) return
+        setBalance(formatUnits(bal, moonbaseAlpha.nativeCurrency.decimals))
+        setBalanceSymbol(moonbaseAlpha.nativeCurrency.symbol || "DEV")
+      } catch (err) {
+        setBalanceError("Could not fetch")
+      } finally {
+        setBalanceLoading(false)
+      }
+    })()
+    return () => {
+      mounted = false
+    }
+  }, [open, address, viemClient])
 
   // Click outside to close
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -80,28 +123,16 @@ function WalletDropdown({
         <div className="mb-4">
           <div className="text-xs text-gray-400 mb-1">Network</div>
           <div className="flex items-center gap-2 flex-wrap">
-            {/* {chain && (
-              <span className="text-sm text-purple-300 font-semibold">{chain.name}</span>
-            )} */}
-            {chains &&
-              chains.map((x: any) => (
-                <button
-                  key={x.id}
-                  disabled={x.id === chain?.id}
-                  onClick={() => {
-                    switchChain?.({ chainId: x.id })
-                    onClose()
-                  }}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-                    x.id === chain?.id
-                      ? "bg-purple-700 text-white"
-                      : "bg-gray-800 text-purple-200 hover:bg-purple-800"
-                  }`}
-                  style={{ marginRight: 4, marginBottom: 4 }}
-                >
-                  {x.name}
-                </button>
-              ))}
+            {moonbaseAlphaChainList.map((x: any) => (
+              <button
+                key={x.id}
+                disabled={true}
+                className="px-3 py-1 rounded-lg text-xs font-medium transition-colors bg-purple-700 text-white"
+                style={{ marginRight: 4, marginBottom: 4 }}
+              >
+                {x.name}
+              </button>
+            ))}
           </div>
           {switchNetworkError && (
             <div className="text-red-400 text-xs mt-2">
@@ -118,7 +149,7 @@ function WalletDropdown({
               <span className="text-red-400 text-xs">Error</span>
             ) : balance ? (
               <span className="text-white font-mono text-sm">
-                {parseFloat(balance.formatted).toFixed(4)} {balance.symbol}
+                {(parseFloat(balance)).toFixed(4)} {balanceSymbol}
               </span>
             ) : (
               <span className="text-gray-400 text-xs">-</span>
@@ -126,28 +157,6 @@ function WalletDropdown({
           </div>
         </div>
         <div className="mb-4">
-          {/* <div className="text-xs text-gray-400 mb-1">Switch Wallet</div>
-          {wallets && wallets.length > 1 ? (
-            <div className="flex flex-col gap-2">
-              {wallets.map((wallet: any) => (
-                <button
-                  key={wallet.address}
-                  className={`flex items-center gap-2 px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-                    wallet.address === address
-                      ? "bg-purple-700 text-white"
-                      : "bg-gray-800 text-purple-200 hover:bg-purple-800"
-                  }`}
-                  onClick={() => setActiveWalletAndLogout(wallet)}
-                  disabled={wallet.address === address}
-                >
-                  <MonoLabel label={shorten(wallet.address)} />
-                  {wallet.address === address && <span className="text-green-400">Active</span>}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="text-gray-400 text-xs">No other wallets connected.</div>
-          )} */}
           <div className="flex gap-2 mt-3">
             <button
               className="bg-purple-600 hover:bg-purple-700 px-3 py-1 rounded-lg text-xs font-medium transition-colors"
@@ -323,41 +332,32 @@ export default function Header() {
     user
   } = usePrivy()
 
-  // Debug logging
-  console.log("Header rendered - pathname:", pathname, "ready:", privyReady, "authenticated:", privyAuthenticated)
-  console.log("Header visibility check - isSignInPage:", pathname === '/sign-in')
   const { wallets = [] } = useWallets()
-  const { setActiveWallet } = useSetActiveWallet()
+  // Removed wagmi: const { setActiveWallet } = useSetActiveWallet()
 
-  // Wagmi hooks
-  const { address, isConnected, chain } = useAccount()
-  const { chains, error: switchNetworkError, switchChain } = useSwitchChain()
+  // viem clients
+  const viemClient = useViemClients()
 
-  // Use consistent address source (same as posts page)
-  const displayAddress = user?.wallet?.address || address
-  
-  // Debug logging for address consistency
-  useEffect(() => {
-    if (privyReady && privyAuthenticated) {
-      console.log('Header - User data:', {
-        privyUserId: user?.id,
-        privyWalletAddress: user?.wallet?.address,
-        wagmiAddress: address,
-        displayAddress,
-        isConnected,
-        authenticated: privyAuthenticated
-      });
+  // Moonbase Alpha Info
+  const moonbaseAlphaChain = moonbaseAlpha
+  const chains = [
+    {
+      ...moonbaseAlphaChain,
     }
-  }, [user?.id, user?.wallet?.address, address, displayAddress, isConnected, privyAuthenticated, privyReady]);
+  ]
+  const chain = moonbaseAlphaChain
+
+  // Use address from privy user or fallback if available
+  const address = user?.wallet?.address || undefined
+  const isConnected = !!address
+  const displayAddress = address
+
+  // Hide header content on sign-in page
+  const isSignInPage = pathname === '/sign-in'
 
   // Dropdown state
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [hamburgerOpen, setHamburgerOpen] = useState(false)
-
-  // Hide header content on sign-in page
-  const isSignInPage = pathname === '/sign-in'
-  
-  console.log("Header visibility check - isSignInPage:", isSignInPage, "privyReady:", privyReady, "privyAuthenticated:", privyAuthenticated)
 
   // Close dropdown on escape
   useEffect(() => {
@@ -373,18 +373,19 @@ export default function Header() {
   const handleLogoutPrivy = async () => {
     if (logout) {
       await logout()
-      // Force refresh to ensure all components update
       window.location.reload()
     }
   }
 
-  // Handler for switching wallet: set active wallet, then logout and redirect to sign-in
-  const handleSetActiveWalletAndLogout = async (wallet: any) => {
-    if (setActiveWallet) {
-      await setActiveWallet(wallet)
-    }
+  // Handler for switching wallet: Set active wallet (if supported), then logout and redirect to sign-in
+  // Since wagmi is removed, we just logout (and optionally could allow switching logic here with viem if needed)
+  const handleSetActiveWalletAndLogout = async (_wallet: any) => {
+    // No wagmi setActiveWallet anymore, just logout
     await handleLogoutPrivy()
   }
+
+  // No chain switching when using a single chain, just show Moonbase Alpha
+  // Also, remove wagmi debug logging
 
   return (
     <header className="border-b border-purple-900/30 bg-black/50 backdrop-blur-sm sticky top-0 z-10">
@@ -396,7 +397,6 @@ export default function Header() {
               <button
                 className="p-2 rounded-lg hover:bg-purple-800/50 transition-colors"
                 onClick={() => {
-                  console.log("Hamburger button clicked on pathname:", pathname);
                   setHamburgerOpen(true);
                 }}
                 aria-label="Open menu"
@@ -446,8 +446,8 @@ export default function Header() {
         address={displayAddress}
         chain={chain}
         chains={chains}
-        switchChain={switchChain}
-        switchNetworkError={switchNetworkError}
+        switchChain={undefined}
+        switchNetworkError={undefined}
         wallets={wallets}
         setActiveWalletAndLogout={handleSetActiveWalletAndLogout}
         connectWallet={connectWallet}

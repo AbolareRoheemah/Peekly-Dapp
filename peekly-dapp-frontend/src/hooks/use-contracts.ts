@@ -2,7 +2,7 @@ import { ABI } from "@/app/abi";
 import { useReadContract, useWriteContract, useWaitForTransactionReceipt, useAccount } from 'wagmi';
 import { useCallback, useEffect, useRef } from "react";
 import { simulateContract } from '@wagmi/core';
-import { config } from "@/wagmi";
+// import { config } from "@/viemConfig";
 import { usePrivy } from '@privy-io/react-auth';
 import { toast } from "sonner";
 
@@ -139,13 +139,13 @@ export function useApproveToken() {
       }
       try {
         // Simulate approve
-        const { request } = await simulateContract(config, {
-          abi: ERC20_ABI,
-          address: tokenAddress as `0x${string}`,
-          functionName: "approve",
-          args: [contractAddress, amount],
-          account: address,
-        });
+        // const { request } = await simulateContract(config, {
+        //   abi: ERC20_ABI,
+        //   address: tokenAddress as `0x${string}`,
+        //   functionName: "approve",
+        //   args: [contractAddress, amount],
+        //   account: address,
+        // });
 
         // Write approve
         const hash = await writeContract({
@@ -225,15 +225,15 @@ export function usePayETH() {
 
     try {
       // First simulate the contract call
-      console.log('Simulating contract...');
-      const { request } = await simulateContract(config, {
-        abi: ABI,
-        address: contractAddress,
-        functionName: "payETH",
-        args: [creator, contentID],
-        value,
-        account: address,
-      });
+      // console.log('Simulating contract...');
+      // const { request } = await simulateContract(config, {
+      //   abi: ABI,
+      //   address: contractAddress,
+      //   functionName: "payETH",
+      //   args: [creator, contentID],
+      //   value,
+      //   account: address,
+      // });
       
       console.log('Simulation successful, writing contract...');
       
@@ -316,14 +316,14 @@ export function usePayToken() {
 
     try {
       // First simulate the contract call
-      console.log('Simulating token contract...');
-      const { request } = await simulateContract(config, {
-        abi: ABI,
-        address: contractAddress,
-        functionName: "payToken",
-        args: [creator, contentID, amount, tokenAddress],
-        account: address,
-      });
+      // console.log('Simulating token contract...');
+      // const { request } = await simulateContract(config, {
+      //   abi: ABI,
+      //   address: contractAddress,
+      //   functionName: "payToken",
+      //   args: [creator, contentID, amount, tokenAddress],
+      //   account: address,
+      // });
       
       console.log('Token simulation successful, writing contract...');
       

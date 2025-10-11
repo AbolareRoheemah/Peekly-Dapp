@@ -1,20 +1,31 @@
 "use client"
 
 import Image from "next/image"
-import { useState, useEffect, useRef, useCallback } from "react"
-import { useAccount } from "wagmi"
-import { usePayETH, usePayToken, useHasPaid, useApproveToken, useTokenAllowance } from "@/hooks/use-contracts"
+import { useState, useEffect, useRef, useCallback, useMemo } from "react"
+
+// --- REPLACE wagmi with viem hooks and custom viem contract hooks ---
+import { useWalletAddress } from "@/hooks/useViemClient"
+import {
+  useHasPaidViem,
+  usePayETHViem,
+  usePayToken,
+  useApproveToken,
+  useTokenAllowance
+} from "@/hooks/useContractViem"
+import { parseEther } from "viem"
+
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 import { usePrivy } from "@privy-io/react-auth"
 import Header from "@/components/header"
+import TestContractInteraction from "@/components/TestContractInteraction"
 
 // Supported tokens configuration
 const SUPPORTED_TOKENS = [
   {
     symbol: 'ETH',
     name: 'Ethereum',
-    address: null, // null for native ETH
+    address: null,
     decimals: 18,
   },
   {
@@ -35,7 +46,6 @@ function formatDate(dateString: string) {
   })
 }
 
-// Helper to get price in selected token
 function getTokenPrice(postPriceETH: number, tokenSymbol: string) {
   if (tokenSymbol === "USDC") {
     return +(postPriceETH * 4340).toFixed(2)
@@ -74,18 +84,16 @@ type Post = {
   hasBought: boolean
 }
 
+// ---- VIEM replacement for post payment status ---
 function usePostPaymentStatus(address: string | undefined, postId: string) {
-  const { 
-    data: hasPaidData, 
-    isPending: hasPaidPending,
+  const {
+    data: hasPaidData,
+    isLoading: hasPaidLoading,
     error: hasPaidError,
     refetch: refetchHasPaid
-  } = useHasPaid(
-    address || "", 
-    postId
-  );
+  } = useHasPaidViem(address, postId);
   const isPaidByContract = address && hasPaidData ? Boolean(hasPaidData) : false;
-  return { isPaidByContract, isLoading: hasPaidPending, error: hasPaidError, refetch: refetchHasPaid }
+  return { isPaidByContract, isLoading: hasPaidLoading, error: hasPaidError, refetch: refetchHasPaid }
 }
 
 export default function PostsPage() {
@@ -103,20 +111,22 @@ export default function PostsPage() {
   const [mediaModalUrl, setMediaModalUrl] = useState<string | null>(null)
   const [mediaModalIsVideo, setMediaModalIsVideo] = useState(false)
 
-  const { address, isConnected } = useAccount()
-  const { payETH, isPayETHLoading, isPayETHSuccess, error: payETHError } = usePayETH()
+  // VIEM hooks:
+  const { address, isConnected } = useWalletAddress()
+  const { payETH, isLoading: isPayETHLoading, isSuccess: isPayETHSuccess, error: payETHError } = usePayETHViem()
   const { payToken, isPayTokenLoading, isPayTokenSuccess, error: payTokenError } = usePayToken()
   const { approve, isApproveLoading, isApproveSuccess, error: approveError } = useApproveToken()
+  const {
+    data: getAllowance,
+    isPending: isAllowanceLoading
+  } = useTokenAllowance(
+    selectedToken.address,
+    address,
+    process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}`
+  );
+
   const router = useRouter()
   const payTokenContractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}`;
-  const { 
-    data: getAllowance, 
-    isPending: isAllowanceLoading 
-  } = useTokenAllowance(
-    selectedToken.address, 
-    address ?? "", 
-    payTokenContractAddress
-  );
 
   const { ready, authenticated, user, logout } = usePrivy()
   const [allowance, setAllowance] = useState<bigint>(BigInt(0))
@@ -124,8 +134,10 @@ export default function PostsPage() {
   const [checkingAllowance, setCheckingAllowance] = useState(false)
   const [approvalCheckedToken, setApprovalCheckedToken] = useState<string | null>(null)
   const [localModalProcessing, setLocalModalProcessing] = useState(false)
-  // Ensures all processing states, including modal & wagmi
-  const isProcessing = localModalProcessing || isPayETHLoading || isPayTokenLoading || isApproveLoading || !!payingPostId
+  // Ensures all processing states, including modal & viem
+  // --- NEW: Only show as processing if local OR any of the viem tx is pending and payment modal is open
+  const isAnyTxnLoading = isPayETHLoading || isPayTokenLoading || isApproveLoading;
+  const isProcessing = (localModalProcessing || isAnyTxnLoading || !!payingPostId) && paymentModalOpen;
 
   // For guaranteed modal closing, track closing reason if needed
   const [modalForceCloseFlag, setModalForceCloseFlag] = useState(false)
@@ -166,7 +178,7 @@ export default function PostsPage() {
     }
   }
 
-  useEffect(() => {    
+  useEffect(() => {
     if (authenticated && user?.wallet?.address) {
       setPosts([]);
       setPage(1);
@@ -217,24 +229,30 @@ export default function PostsPage() {
     setModalForceCloseFlag(true)
   }
 
-  // --- Modal watcher: always close on force-close flag, also listen to errors from wagmi ---
-
+  // --- Modal watcher: always close on force-close flag, also listen to errors from viem hooks ---
   useEffect(() => {
     if (modalForceCloseFlag) {
       setLocalModalProcessing(false)
       setPaymentModalOpen(false)
       setSelectedPost(null)
       setPayingPostId(null)
-      // reset force flag after short delay
       setTimeout(() => setModalForceCloseFlag(false), 50)
     }
   }, [modalForceCloseFlag])
 
-  // When user cancels/rejects approve/payment (detected by wagmi hook error), modal closes and spinner stops
+  // Fixed: Always reset isProcessing when tx finishes, regardless of errors/success
+  useEffect(() => {
+    // If payment modal closed, reset all local states for local modal processing and paying post
+    if (!paymentModalOpen && (localModalProcessing || payingPostId)) {
+      setLocalModalProcessing(false);
+      setPayingPostId(null);
+    }
+  }, [paymentModalOpen]); // only once per close
+
+  // When user cancels/rejects approve/payment (detected by viem hook error), modal closes and spinner stops
   useEffect(() => {
     if (!paymentModalOpen) return
     if (approveError || payETHError || payTokenError) {
-      // Only react to user rejection/cancellation, not all errors
       let msg = (
         approveError?.message ||
         payETHError?.message ||
@@ -245,9 +263,11 @@ export default function PostsPage() {
         ""
       )
       msg = msg?.toLowerCase?.() || ""
-      if (msg.includes("user rejected") ||
-          msg.includes("user denied") ||
-          msg.includes("rejected the request")) {
+      if (
+        msg.includes("user rejected") ||
+        msg.includes("user denied") ||
+        msg.includes("rejected the request")
+      ) {
         toast.error("You cancelled the transaction.")
         closeModal()
       } else if (msg) {
@@ -280,9 +300,9 @@ export default function PostsPage() {
         if (!token) throw new Error("Unsupported token")
         const priceInToken = getTokenPrice(Number(selectedPost.price), token.symbol)
         const amount = BigInt(Math.floor(Number(priceInToken) * Math.pow(10, token.decimals)))
-        setAllowance(BigInt(Number(getAllowance)))
+        setAllowance(BigInt(getAllowance ?? 0))
         setApprovalCheckedToken(selectedToken.address)
-        setNeedsApproval(Number(getAllowance) < amount)
+        setNeedsApproval(Number(getAllowance ?? 0) < Number(amount))
       } catch (err) {
         setNeedsApproval(true)
         setAllowance(BigInt(0))
@@ -305,12 +325,14 @@ export default function PostsPage() {
       setApprovalCheckedToken(null)
     }
     // eslint-disable-next-line
-  }, [paymentModalOpen, selectedToken, selectedPost, address, payTokenContractAddress])
+  }, [paymentModalOpen, selectedToken, selectedPost, address, payTokenContractAddress, getAllowance])
 
   // --- Record post purchase after payment success ---
   useEffect(() => {
     const recordPurchase = async () => {
-      if ((isPayETHSuccess || isPayTokenSuccess) && payingPostId && address && selectedPost) {
+      // Only trigger on success, ONLY IF payingPostId (user initiated), modal open, and a post is selected
+      // Clear processing and payingPostId right after this completes
+      if ((isPayETHSuccess || isPayTokenSuccess) && payingPostId && address && selectedPost && paymentModalOpen) {
         await callBuyPostApi({
           userId: selectedPost.user?.id,
           postId: payingPostId,
@@ -332,14 +354,14 @@ export default function PostsPage() {
     };
     recordPurchase();
     // eslint-disable-next-line
-  }, [isPayETHSuccess, isPayTokenSuccess, payingPostId, address, selectedPost]);
+  }, [isPayETHSuccess, isPayTokenSuccess, payingPostId, address, selectedPost, paymentModalOpen]);
 
-  async function callBuyPostApi({ userId, postId, amount, isBasePay = false }: {userId: string, postId: string, amount: string | number, isBasePay?: boolean}) {
+  async function callBuyPostApi({ userId, postId, amount, isBasePay = false }: { userId: string, postId: string, amount: string | number, isBasePay?: boolean }) {
     try {
       const res = await fetch("/api/buy-post", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({userId, postId, amount, isBasePay}),
+        body: JSON.stringify({ userId, postId, amount, isBasePay }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || "Failed to record purchase on backend");
@@ -427,7 +449,7 @@ export default function PostsPage() {
           setLocalModalProcessing(false)
           return
         }
-        const value = BigInt(Math.floor(Number(post.price) * 1e18))
+        const value = parseEther(post.price.toString())
         await payETH(post.creatorAddress, post.id, value)
       } else {
         const token = SUPPORTED_TOKENS.find(t => t.address === tokenAddress)
@@ -560,10 +582,13 @@ export default function PostsPage() {
   }
 
   const PostItem = ({ post }: { post: Post }) => {
-    const { isPaidByContract, isLoading: isPaymentStatusLoading } = usePostPaymentStatus(address, post.id);    
+    const { isPaidByContract, isLoading: isPaymentStatusLoading } = usePostPaymentStatus(address, post.id);
     const isPaid = isPaidByContract || post.isPurchased || post.hasBought || post.price === 0;
     const isVideo = isVideoUrl(post.ipfs)
     const mediaUrl = post.ipfs || "/placeholder.svg"
+
+    // Fix for Processing... stuck on button:
+    const isButtonProcessing = !!payingPostId && payingPostId === post.id && paymentModalOpen;
 
     return (
       <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden hover:border-purple-400/50 transition-all duration-300 shadow-2xl hover:shadow-purple-500/20">
@@ -571,9 +596,9 @@ export default function PostsPage() {
         <div className="p-4 border-b border-white/10 flex items-center gap-3">
           <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-lg overflow-hidden">
             {post.user?.profileImage ? (
-              <img 
-                src={post.user.profileImage} 
-                alt="Profile" 
+              <img
+                src={post.user.profileImage}
+                alt="Profile"
                 className="w-full h-full object-cover"
                 onError={(e) => {
                   const target = e.target as HTMLImageElement;
@@ -732,7 +757,13 @@ export default function PostsPage() {
                   className="bg-gradient-to-r from-purple-600 via-violet-600 to-purple-700 hover:from-purple-700 hover:via-violet-700 hover:to-purple-800 px-8 py-4 rounded-xl font-bold text-lg transition-all transform hover:scale-105 shadow-2xl"
                   disabled={isProcessing}
                 >
-                  {payingPostId === post.id ? "Processing..." : post.price === 0 ? "Free Content" : `Buy for ${post.price} ETH`}
+                  {/* New: Use local spinner logic, not global isProcessing */}
+                  {payingPostId === post.id && paymentModalOpen
+                    ? "Processing..."
+                    : post.price === 0
+                    ? "Free Content"
+                    : `Buy for ${post.price} ETH`
+                  }
                 </button>
               </div>
             </div>
@@ -861,7 +892,7 @@ export default function PostsPage() {
                 ✕
               </button>
             </div>
-            
+
             <div className="mb-6">
               <p className="text-gray-300 text-sm mb-4 font-medium">
                 Purchase content for <span className="font-bold text-purple-300">{selectedPost.price} ETH</span>
@@ -990,5 +1021,24 @@ export default function PostsPage() {
         </div>
       )}
     </div>
+    // content id: 8aeb5728-7b08-4db4-89cd-0beb29e03f87
+    // {
+    //   "id": "8aeb5728-7b08-4db4-89cd-0beb29e03f87",
+    //   "userId": "did:privy:cmeygkkxr006hjf0b4g4q96me",
+    //   "ipfs": "https://ipfs.io/ipfs/bafybeick5bexoerlgnicz2yeejahkzswylranpu3vh7d3zhbjqm2tsotyq",
+    //   "LikeCount": 3,
+    //   "createdAt": "2025-10-08T20:47:44.028Z",
+    //   "updatedAt": "2025-10-11T03:36:26.058Z",
+    //   "description": "Lunch!",
+    //   "creatorAddress": "0x26bcEB614c6fbD75DD01bf2B2C67A77308eAA604",
+    //   "price": 0.0001,
+    //   "user": {
+    //       "id": "did:privy:cmeygkkxr006hjf0b4g4q96me",
+    //       "username": "Shruti",
+    //       "address": "did:privy:cmeygkkxr006hjf0b4g4q96me",
+
+    // <div>
+    //   <TestContractInteraction />
+    // </div>
   )
 }
