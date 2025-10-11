@@ -104,9 +104,9 @@ export default function PostsPage() {
   const [mediaModalIsVideo, setMediaModalIsVideo] = useState(false)
 
   const { address, isConnected } = useAccount()
-  const { payETH, isPayETHLoading, isPayETHSuccess, error: payETHError, reset: resetPayETH } = usePayETH()
-  const { payToken, isPayTokenLoading, isPayTokenSuccess, error: payTokenError, reset: resetPayToken } = usePayToken()
-  const { approve, isApproveLoading, isApproveSuccess, error: approveError, reset: resetApprove } = useApproveToken()
+  const { payETH, isPayETHLoading, isPayETHSuccess, error: payETHError } = usePayETH()
+  const { payToken, isPayTokenLoading, isPayTokenSuccess, error: payTokenError } = usePayToken()
+  const { approve, isApproveLoading, isApproveSuccess, error: approveError } = useApproveToken()
   const router = useRouter()
   const payTokenContractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}`;
   const { 
@@ -215,10 +215,6 @@ export default function PostsPage() {
     setPaymentModalOpen(false)
     setSelectedPost(null)
     setModalForceCloseFlag(true)
-    // Reset wagmi states (for next try)
-    resetPayETH?.()
-    resetPayToken?.()
-    resetApprove?.()
   }
 
   // --- Modal watcher: always close on force-close flag, also listen to errors from wagmi ---
