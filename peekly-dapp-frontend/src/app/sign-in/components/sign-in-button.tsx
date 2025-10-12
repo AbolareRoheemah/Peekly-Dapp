@@ -5,16 +5,62 @@ import { useEffect, useState } from "react";
 import { createUser } from "../action";
 import { ArrowRight, Sparkles, DollarSign } from "lucide-react";
 import Image from "next/image";
+import { moonbaseAlpha } from "viem/chains";
 
 export function SignInButton() {
   const { ready, authenticated, logout } = usePrivy();
   const router = useRouter();
   const [isCreatingUser, setIsCreatingUser] = useState(false);
 
+  // Function to switch to Moonbase Alpha network
+  const switchToMoonbaseAlpha = async () => {
+    try {
+      if (typeof window !== 'undefined' && window.ethereum) {
+        await (window.ethereum as any).request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: `0x${moonbaseAlpha.id.toString(16)}` }],
+        });
+      }
+    } catch (switchError: any) {
+      // This error code indicates that the chain has not been added to MetaMask
+      if (switchError.code === 4902) {
+        try {
+          if (window.ethereum) {
+            await (window.ethereum as any).request({
+              method: 'wallet_addEthereumChain',
+              params: [
+                {
+                  chainId: `0x${moonbaseAlpha.id.toString(16)}`,
+                  chainName: moonbaseAlpha.name,
+                  nativeCurrency: {
+                    name: moonbaseAlpha.nativeCurrency.name,
+                    symbol: moonbaseAlpha.nativeCurrency.symbol,
+                    decimals: moonbaseAlpha.nativeCurrency.decimals,
+                  },
+                  rpcUrls: moonbaseAlpha.rpcUrls.default.http,
+                  blockExplorerUrls: moonbaseAlpha.blockExplorers ? [moonbaseAlpha.blockExplorers.default.url] : undefined,
+                },
+              ],
+            });
+          }
+        } catch (addError) {
+          console.error('Failed to add Moonbase Alpha network:', addError);
+        }
+      } else {
+        console.error('Failed to switch to Moonbase Alpha network:', switchError);
+      }
+    }
+  };
+
+
   const { login } = useLogin({
     onComplete: async (user) => {
       try {
         setIsCreatingUser(true);
+        
+        // Automatically switch to Moonbase Alpha network after wallet connection
+        await switchToMoonbaseAlpha();
+        
         const userAddress = user.user.wallet?.address || "";
         
         console.log("Sign-in onComplete - User ID:", user.user.id);
