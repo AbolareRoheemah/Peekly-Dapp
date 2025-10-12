@@ -12,15 +12,6 @@ export function SignInButton() {
   const router = useRouter();
   const [isCreatingUser, setIsCreatingUser] = useState(false);
 
-  // Function to detect mobile devices and MetaMask mobile
-  const isMobile = () => {
-    if (typeof window === 'undefined') return false;
-    const userAgent = navigator.userAgent;
-    const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
-    const isMetaMaskMobile = userAgent.includes('MetaMaskMobile');
-    return isMobileDevice || isMetaMaskMobile;
-  };
-
   // Function to switch to Moonbase Alpha network
   const switchToMoonbaseAlpha = async () => {
     try {
@@ -57,42 +48,6 @@ export function SignInButton() {
         }
       } else {
         console.error('Failed to switch to Moonbase Alpha network:', switchError);
-      }
-    }
-  };
-
-
-  // Function to handle mobile wallet connection
-  const handleMobileWalletConnection = async () => {
-    try {
-      // Check if MetaMask is installed
-      if (typeof window !== 'undefined' && window.ethereum) {
-        // Try to connect to MetaMask directly first
-        await (window.ethereum as any).request({ method: 'eth_requestAccounts' });
-        
-        // Then switch to Moonbase Alpha
-        await switchToMoonbaseAlpha();
-      } else {
-        // MetaMask not detected, try deep linking
-        const metamaskDeepLink = 'https://metamask.app.link/dapp/' + window.location.hostname + window.location.pathname;
-        window.open(metamaskDeepLink, '_blank');
-        
-        // Fallback to normal Privy login after a delay
-        setTimeout(() => {
-          login();
-        }, 2000);
-      }
-    } catch (error) {
-      console.error('Mobile wallet connection failed:', error);
-      
-      // Try deep linking as fallback
-      try {
-        const metamaskDeepLink = 'https://metamask.app.link/dapp/' + window.location.hostname + window.location.pathname;
-        window.open(metamaskDeepLink, '_blank');
-      } catch (deepLinkError) {
-        console.error('Deep link failed:', deepLinkError);
-        // Final fallback to normal Privy login
-        login();
       }
     }
   };
@@ -252,7 +207,7 @@ export function SignInButton() {
                   </div>
                 ) : (
                   <button
-                    onClick={isMobile() ? handleMobileWalletConnection : login}
+                    onClick={login}
                     disabled={!ready || isCreatingUser}
                     className="w-full bg-gradient-to-r from-purple-600 via-violet-600 to-purple-700 text-white py-5 rounded-2xl font-bold text-lg hover:from-purple-700 hover:via-violet-700 hover:to-purple-800 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 shadow-2xl tracking-wide cursor-pointer"
                   >
