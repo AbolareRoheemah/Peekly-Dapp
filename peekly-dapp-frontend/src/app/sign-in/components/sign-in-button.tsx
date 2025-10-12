@@ -3,7 +3,7 @@ import { useLogin, usePrivy } from "@privy-io/react-auth";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createUser } from "../action";
-import { ArrowRight, Sparkles, Shield, DollarSign } from "lucide-react";
+import { ArrowRight, Sparkles, DollarSign } from "lucide-react";
 import Image from "next/image";
 
 export function SignInButton() {
@@ -124,7 +124,7 @@ export function SignInButton() {
                   <span className="text-white font-medium text-sm">Profitable</span>
                 </div>
                 <div className="flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 border border-white/20 hover:bg-white/20 transition-all duration-300">
-                  <Shield className="w-4 h-4 text-blue-400" />
+                  <Sparkles className="w-4 h-4 text-blue-400" />
                   <span className="text-white font-medium text-sm">Secure</span>
                 </div>
               </div>
@@ -136,7 +136,7 @@ export function SignInButton() {
             <div className="bg-white/5 backdrop-blur-xl rounded-3xl p-8 border border-white/10 w-full max-w-md shadow-2xl">
               <div className="text-center mb-8">
                 <h2 className="text-3xl font-black text-white mb-3 tracking-tight">Get Started</h2>
-                <p className="text-gray-300 font-medium tracking-wide">Connect your wallet to begin your journey</p>
+                <p className="text-gray-300 font-medium tracking-wide">Sign in to begin your journey</p>
               </div>
 
               <div className="space-y-6">
@@ -161,44 +161,24 @@ export function SignInButton() {
                     </button>
                   </div>
                 ) : (
-                  <>
-                    <button
-                      onClick={login}
-                      disabled={!ready || isCreatingUser}
-                      className="w-full bg-gradient-to-r from-purple-600 via-violet-600 to-purple-700 text-white py-5 rounded-2xl font-bold text-lg hover:from-purple-700 hover:via-violet-700 hover:to-purple-800 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 shadow-2xl tracking-wide cursor-pointer"
-                    >
-                      {isCreatingUser ? (
-                        <>
-                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                          <span>Signing In...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="w-5 h-5" />
-                          <span>Sign In with Privy</span>
-                          <ArrowRight className="w-5 h-5" />
-                        </>
-                      )}
-                    </button>
-                    
-                    <div className="relative my-6">
-                      <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-white/20"></div>
-                      </div>
-                      <div className="relative flex justify-center text-sm">
-                        <span className="px-4 bg-white/5 text-gray-400 backdrop-blur-sm rounded-full">or</span>
-                      </div>
-                    </div>
-                    
-                    <button
-                      onClick={login}
-                      disabled={!ready || isCreatingUser}
-                      className="w-full bg-transparent border-2 border-purple-400 text-purple-300 py-5 rounded-2xl font-bold text-lg hover:bg-purple-500 hover:text-white hover:border-purple-500 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 tracking-wide cursor-pointer"
-                    >
-                      <Shield className="w-5 h-5" />
-                      <span>{isCreatingUser ? "Connecting..." : "Connect Wallet"}</span>
-                    </button>
-                  </>
+                  <button
+                    onClick={login}
+                    disabled={!ready || isCreatingUser}
+                    className="w-full bg-gradient-to-r from-purple-600 via-violet-600 to-purple-700 text-white py-5 rounded-2xl font-bold text-lg hover:from-purple-700 hover:via-violet-700 hover:to-purple-800 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 shadow-2xl tracking-wide cursor-pointer"
+                  >
+                    {isCreatingUser ? (
+                      <>
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        <span>Signing In...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-5 h-5" />
+                        <span>Sign In with Privy</span>
+                        <ArrowRight className="w-5 h-5" />
+                      </>
+                    )}
+                  </button>
                 )}
               </div>
             </div>

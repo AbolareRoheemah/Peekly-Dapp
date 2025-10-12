@@ -70,8 +70,16 @@ export default function Providers({ children }: ProvidersProps) {
           theme: "dark",
           accentColor: "#8b5cf6",
         },
-        // Configure wallet connection UI
-        loginMethods: ["email", "wallet"]
+        // Configure login methods - remove email, add Farcaster
+        loginMethods: ["farcaster", "wallet"],
+        // Configure Farcaster
+        farcaster: {
+          enabled: true,
+        },
+        // Disable email login
+        email: {
+          enabled: false,
+        }
       }}
     >
       <WagmiProvider config={config}>
