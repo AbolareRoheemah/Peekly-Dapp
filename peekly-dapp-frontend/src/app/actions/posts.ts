@@ -366,3 +366,71 @@ export async function unlikePost(postId: string, userId: string) {
     };
   }
 }
+
+export interface CreatePostData {
+  userId: string;
+  ipfs: string;
+  description: string;
+  price: number;
+  creatorAddress?: string;
+}
+
+export async function createPost(data: CreatePostData) {
+  try {
+    // First verify the user exists
+    const existingUser = await prisma.user.findUnique({
+      where: { id: data.userId },
+    });
+
+    if (!existingUser) {
+      return {
+        success: false,
+        error: `User with ID ${data.userId} not found in database`,
+      };
+    }
+
+    const post = await prisma.post.create({
+      data: {
+        userId: data.userId,
+        ipfs: data.ipfs,
+        description: data.description,
+        price: data.price,
+        creatorAddress: data.creatorAddress,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            username: true,
+            address: true,
+          },
+        },
+      },
+    });
+
+    revalidatePath("/");
+
+    return {
+      success: true,
+      post,
+      message: "Post created successfully!",
+    };
+  } catch (error) {
+    console.error("Failed to create post:", error);
+
+    if (error instanceof Error) {
+      if (error.message.includes("Foreign key constraint")) {
+        return {
+          success: false,
+          error:
+            "User not found in database. Please sign out and sign in again.",
+        };
+      }
+    }
+
+    return {
+      success: false,
+      error: "Failed to create post in database",
+    };
+  }
+}

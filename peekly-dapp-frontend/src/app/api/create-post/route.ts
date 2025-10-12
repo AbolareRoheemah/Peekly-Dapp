@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createPost } from "../../actions/create-post";
+import { createPost } from "../../actions/posts";
 
 export async function POST(request: NextRequest) {
   try {

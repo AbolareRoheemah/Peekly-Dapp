@@ -3,8 +3,19 @@
 import React from "react";
 import { PrivyProvider } from "@privy-io/react-auth";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { WagmiProvider } from "wagmi";
+import { createConfig, http } from "wagmi";
+import { moonbaseAlpha } from "viem/chains";
 
 const queryClient = new QueryClient();
+
+// Create wagmi config
+const config = createConfig({
+  chains: [moonbaseAlpha],
+  transports: {
+    [moonbaseAlpha.id]: http(),
+  },
+});
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -63,9 +74,11 @@ export default function Providers({ children }: ProvidersProps) {
         loginMethods: ["email", "wallet"]
       }}
     >
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
+      <WagmiProvider config={config}>
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      </WagmiProvider>
     </PrivyProvider>
   );
 }
