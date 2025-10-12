@@ -11,19 +11,6 @@ export function SignInButton() {
   const { ready, authenticated, logout } = usePrivy();
   const router = useRouter();
   const [isCreatingUser, setIsCreatingUser] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
-
-  // Detect mobile device on mount
-  useEffect(() => {
-    const checkMobile = () => {
-      const userAgent = navigator.userAgent;
-      const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
-      const isMetaMaskMobile = userAgent.includes('MetaMaskMobile');
-      setIsMobile(isMobileDevice || isMetaMaskMobile);
-    };
-    
-    checkMobile();
-  }, []);
 
   // Function to switch to Moonbase Alpha network
   const switchToMoonbaseAlpha = async () => {
@@ -65,41 +52,6 @@ export function SignInButton() {
     }
   };
 
-  // Mobile-specific connection handler
-  const handleMobileConnection = async () => {
-    try {
-      // For mobile, try to open MetaMask directly
-      if (typeof window !== 'undefined') {
-        // Check if we're in MetaMask mobile browser
-        if (window.ethereum && window.ethereum.isMetaMask) {
-          // We're in MetaMask mobile, use direct connection
-          await (window.ethereum as any).request({ method: 'eth_requestAccounts' });
-          await switchToMoonbaseAlpha();
-          return;
-        }
-        
-        // Try to open MetaMask app via deep link
-        const metamaskDeepLink = `https://metamask.app.link/dapp/${window.location.hostname}${window.location.pathname}`;
-        
-        // Open in new tab/window
-        const newWindow = window.open(metamaskDeepLink, '_blank');
-        
-        if (!newWindow) {
-          // Popup blocked, try alternative approach
-          window.location.href = metamaskDeepLink;
-        }
-        
-        // Set a timeout to fallback to normal Privy login
-        setTimeout(() => {
-          login();
-        }, 3000);
-      }
-    } catch (error) {
-      console.error('Mobile connection failed:', error);
-      // Fallback to normal Privy login
-      login();
-    }
-  };
 
   const { login } = useLogin({
     onComplete: async (user) => {
@@ -256,7 +208,7 @@ export function SignInButton() {
                   </div>
                 ) : (
                   <button
-                    onClick={isMobile ? handleMobileConnection : login}
+                    onClick={login}
                     disabled={!ready || isCreatingUser}
                     className="w-full bg-gradient-to-r from-purple-600 via-violet-600 to-purple-700 text-white py-5 rounded-2xl font-bold text-lg hover:from-purple-700 hover:via-violet-700 hover:to-purple-800 transition-all duration-300 transform hover:scale-105 disabled:opacity-60 disabled:transform-none flex items-center justify-center gap-3 shadow-2xl tracking-wide cursor-pointer"
                   >
