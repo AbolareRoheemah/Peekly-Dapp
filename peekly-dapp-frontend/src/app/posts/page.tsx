@@ -165,35 +165,10 @@ export default function PostsPage() {
           isLiked: Boolean(p.isLiked || p.isliked),
           likeCount: Number(p.likeCount || 0)
         }))
-        // Always show the user's own posts if they are the creator, regardless of payment status
-        // We'll remove any potential duplicates by post id later
-        let allPosts: Post[] = mappedPosts
-
-        // If user is logged in, filter out posts that are their own so we can ensure they are visible (will merge below)
-        let myPosts: Post[] = []
-        if (loggedInWalletAddress) {
-          myPosts = mappedPosts.filter((post: any) => {
-            // Try all variants of creator address (case insensitive)
-            const creatorAddr = (post.creatorAddress || post.creator_address || post.user?.address || post.userId || '').toLowerCase?.()
-            return creatorAddr && (creatorAddr === loggedInWalletAddress)
-          })
-        }
-        // Merge - dedupe, keeping first instance found from mappedPosts
-        // (normally safe unless api doesn't return own posts at all)
-        if (myPosts.length > 0) {
-          // Ensure myPosts come first for UX (not required)
-          const idSet = new Set<string>()
-          allPosts = [
-            ...myPosts,
-            ...mappedPosts.filter((post: any) => {
-              if (myPosts.some(p => p.id === post.id)) return false
-              return true
-            })
-          ]
-        }
-        if (pageNum === 1) return allPosts
+        
+        if (pageNum === 1) return mappedPosts
         const existingIds = new Set(prev.map(p => p.id))
-        const newPosts = allPosts.filter((p: any) => !existingIds.has(p.id))
+        const newPosts = mappedPosts.filter((p: any) => !existingIds.has(p.id))
         return [...prev, ...newPosts]
       })
       setHasMore(data.hasMore)
