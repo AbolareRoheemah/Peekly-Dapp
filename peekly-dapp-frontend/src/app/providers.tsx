@@ -65,13 +65,13 @@ export default function Providers({ children }: ProvidersProps) {
         embeddedWallets: {
           createOnLogin: "users-without-wallets",
         },
-        // Add appearance config
+        // Configure login methods - remove email, add Farcaster
+        loginMethods: ["farcaster", "wallet"],
+        // Mobile-optimized appearance configuration
         appearance: {
           theme: "dark",
           accentColor: "#8b5cf6",
-        },
-        // Configure login methods - remove email, add Farcaster
-        loginMethods: ["farcaster", "wallet"]
+        }
       }}
     >
       <WagmiProvider config={config}>
