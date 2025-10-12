@@ -268,7 +268,7 @@ export function SignInButton() {
                     ) : (
                       <>
                         <Sparkles className="w-5 h-5" />
-                        <span>{isMobile ? "Open MetaMask" : "Sign In with Privy"}</span>
+                        <span>Sign In with Privy</span>
                         <ArrowRight className="w-5 h-5" />
                       </>
                     )}
